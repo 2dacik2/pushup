@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Счётчик отжиманий</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Отжимания">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d92d20">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@800&family=Sofia+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--red:light-dark(#d92d20,#a81f15);--bg:light-dark(#fff,#1b1312);--ink:light-dark(#241312,#f8eceb);--soft:light-dark(#f7e4e2,#38221f);--mut:light-dark(#74524f,#cba9a5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Sofia Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input,.file{font:inherit;font-weight:600;min-height:48px;border:0;border-radius:12px;padding:0 18px;cursor:pointer}
+:focus-visible{outline:3px solid #ffd9d4;outline-offset:2px}main section :focus-visible{outline-color:var(--red)}
+.big{font:800 clamp(130px,42vw,230px)/.8 "Sofia Sans Extra Condensed",Impact,sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--red);color:#fff;padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 28px calc(20px + env(safe-area-inset-left))}
+header>div,main{max-width:620px;margin:auto}
+h1{font-size:20px;margin:0 0 22px}
+.today{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.today p{margin:0;font-size:19px;line-height:1.3}
+.bar{height:10px;border-radius:5px;background:#0003;margin:22px 0 4px;overflow:hidden}.bar i{display:block;height:100%;background:#fff}
+header svg{display:block;width:100%;margin:6px 0 0}
+#start{width:100%;min-height:64px;font-size:22px;font-weight:700;background:#fff;color:#b3211a}
+main{padding:28px calc(20px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
+h2{font-size:24px;line-height:1.1;margin:36px 0 14px}section:first-child h2{margin-top:0}
+ol{padding-left:22px;margin:0}li{margin:6px 0}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:170px}
+.week div{display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:15px}
+.week i{background:var(--red);border-radius:5px 5px 0 0;min-height:3px;margin:3px 0}
+#sets{list-style:none;padding:0}#sets li{display:flex;align-items:center;gap:14px;padding:6px 0;margin:0;border-bottom:1px solid var(--soft)}
+#sets b{font:800 38px/1 "Sofia Sans Extra Condensed",Impact,sans-serif;min-width:52px}#sets span{flex:1;color:var(--mut)}
+.soft,select,#goal,.file{background:var(--soft);color:var(--ink)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}.row label{flex:1}.row select,.row input{width:170px}
+.file{display:flex;align-items:center;justify-content:center;position:relative}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.file:focus-within{outline:3px solid var(--red)}
+.mut{color:var(--mut);font-size:15px}
+#cam{position:fixed;inset:0;background:#120b0a;color:#fff;display:flex;flex-direction:column;z-index:5;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{flex:1;position:relative;overflow:hidden;min-height:0}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.flip{transform:scaleX(-1)}
+#n{position:absolute;left:16px;top:18px;text-shadow:0 2px 18px #000a;pointer-events:none}
+#say{position:absolute;left:12px;right:12px;bottom:12px;padding:12px 16px;border-radius:12px;background:#120b0ad9;font-size:20px;line-height:1.3;font-weight:600;text-align:center}
+#say.good{background:#fff;color:#b3211a}
+#swap{position:absolute;right:12px;top:12px}
+.ctl{display:flex;gap:10px;padding:12px 12px 20px}.ctl button,#swap{background:#3b2623;color:#fff}.ctl #stop{flex:1;background:var(--red);font-size:19px}
+#toast{position:fixed;left:16px;right:16px;bottom:18px;max-width:580px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6;min-height:56px}
+#toast button{background:none;color:inherit;text-decoration:underline}
+@media(max-height:480px){.big{font-size:110px}.ctl{padding:8px 12px}#say{font-size:17px;padding:8px 12px}}
+</style></head><body>
+<div id="home">
+<header><div>
+<h1>Счётчик отжиманий</h1>
+<div class="today"><div class="big" id="total">0</div><p id="goalText">сегодня</p></div>
+<div class="bar"><i id="fill" style="width:0"></i></div>
+<svg viewBox="0 0 600 170" aria-hidden="true"><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M0 158H600" stroke-width="4" opacity=".5"/><path d="M178 72 330 96" stroke-width="40"/><path d="M330 98 430 122 520 146" stroke-width="26"/><path d="M182 78 176 150" stroke-width="18"/><path d="M176 150h-26" stroke-width="12"/><path d="M520 146l8 6" stroke-width="16"/></g><circle cx="126" cy="54" r="25" fill="#fff"/><path d="M60 70v66m-13-14 13 14 13-14" fill="none" stroke="#ffc9c2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<button id="start">Начать подход</button>
+</div></header>
+<main>
+<section id="install" hidden><h2>Добавь на экран «Домой»</h2><p>В Safari нажми «Поделиться», затем «На экран “Домой”». Приложение будет открываться с иконки на весь экран и работать без интернета. История внутри иконки хранится отдельно, поэтому добавь её до первого подхода.</p></section>
+<section><h2>Как поставить телефон</h2>
+<ol><li>Прислони телефон к стене или бутылке на полу, экраном к себе.</li><li>Отойди на полтора-два метра и встань к нему боком: в кадре должны быть голова, руки и таз. Телефон лучше положить горизонтально.</li><li>Встань в упор на прямых руках и подожди слова «Начинай».</li></ol>
+<p class="mut">Видео обрабатывается прямо на телефоне и никуда не отправляется.</p></section>
+<section id="weekBox"><h2>Последние 7 дней</h2><div class="week" id="week"></div></section>
+<section><h2>Подходы</h2><ul id="sets"></ul></section>
+<section><h2>Настройки</h2>
+<div class="row"><label for="goal">Цель на день</label><input id="goal" type="number" inputmode="numeric" min="1" max="9999"></div>
+<div class="row"><label for="depth">Насколько низко опускаться</label><select id="depth"><option value="easy">Неглубоко</option><option value="normal">Обычно</option><option value="deep">Глубоко</option></select></div>
+<div class="row"><label for="sound">Звук</label><select id="sound"><option value="voice">Голос</option><option value="beep">Сигнал</option><option value="off">Без звука</option></select></div>
+<h2>Если камера не открывается</h2><p>Сними подход обычной камерой и выбери видео, приложение посчитает повторы по нему.</p>
+<div class="file soft">Выбрать видео<input id="file" type="file" accept="video/*" aria-label="Выбрать видео"></div>
+<p class="mut" id="store"></p></section>
+</main></div>
+<div id="cam" hidden>
+<div id="stage"><video id="v" playsinline muted></video><canvas id="c"></canvas><div id="n" class="big">0</div><button id="swap">Другая камера</button><div id="say" role="status"></div></div>
+<div class="ctl"><button id="minus" aria-label="Убрать один повтор">−1</button><button id="plus" aria-label="Добавить один повтор">+1</button><button id="stop">Закончить</button></div>
+</div>
+<div id="toast" role="status" hidden><span></span><button>Отменить</button></div>
+<script type="module" src="app.js"></script>
+</body></html>
