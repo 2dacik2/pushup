@@ -1,4 +1,5 @@
 import { PushupCounter } from './counter.js';
+import { MONSTERS, battle, monster, picture } from './monsters.js';
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -61,6 +62,7 @@ function draw() {
   const today = sum[day(Date.now())] || 0, goal = data.cfg.goal;
   $('total').textContent = today;
   $('goalText').textContent = today >= goal ? `сегодня, цель ${goal} выполнена` : `сегодня, до цели ещё ${goal - today}`;
+  drawMonsters();
   $('fill').style.width = Math.min(100, today / goal * 100) + '%';
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - 6 + i); return d; });
   const max = Math.max(1, ...days.map(d => sum[day(d)] || 0));
@@ -80,6 +82,24 @@ function draw() {
   $('weekBox').hidden = !all.length;
   if (!all.length) $('sets').textContent = 'Пока пусто. Первый подход появится здесь.';
   for (const k of ['goal', 'depth', 'sound']) if (document.activeElement !== $(k)) $(k).value = data.cfg[k];
+}
+const totalReps = () => Object.values(data.sets).reduce((s, x) => s + x.n, 0);
+function drawMonsters() {
+  const { beaten, now, hp } = battle(totalReps());
+  $('foe').innerHTML = picture(now);
+  $('foeName').textContent = now.title;
+  $('foeHp').textContent = `${hp} из ${now.hp} HP`;
+  $('foeBar').style.width = hp / now.hp * 100 + '%';
+  $('trophyHead').textContent = `Побеждено монстров: ${beaten}`;
+  $('trophies').replaceChildren(...MONSTERS.map((m, i) => {
+    const times = Math.floor(beaten / MONSTERS.length) + (i < beaten % MONSTERS.length ? 1 : 0);
+    const box = document.createElement('div'), b = document.createElement('b');
+    box.innerHTML = picture(monster(i));
+    box.className = times ? '' : 'no';
+    b.textContent = times ? m.name : '???';
+    box.append(b, times > 1 ? `побед: ${times}` : `${m.hp} HP`);
+    return box;
+  }));
 }
 let toastTimer;
 function toast(text, undo) {
@@ -146,7 +166,28 @@ function loadPose() {
 const video = $('v'), canvas = $('c'), ctx = canvas.getContext('2d');
 let run = 0, counter, stream, facing = 'user', fromFile = false, lock, left = null, holdSay = 0, lastTs = 0;
 const say = (text, good) => { $('say').textContent = text; $('say').className = good ? 'good' : ''; };
-const show = () => $('n').textContent = counter.count;
+let before = 0, foe = null, deadTimer; // before: все отжимания до этого подхода
+const replay = (el, name) => { el.className = ''; void el.offsetWidth; el.className = name; };
+function drawFoe() {
+  $('fightPic').className = ''; $('fightPic').innerHTML = picture(foe.now);
+  $('fightBar').style.width = foe.hp / foe.now.hp * 100 + '%';
+  $('fightText').textContent = `${foe.now.title} ${foe.hp}/${foe.now.hp}`;
+}
+// Обновляет счёт и бой. Возвращает побеждённого монстра, если он только что упал.
+function show() {
+  $('n').textContent = counter.count;
+  const old = foe;
+  foe = battle(before + counter.count);
+  clearTimeout(deadTimer);
+  if (!old || foe.beaten < old.beaten || (foe.beaten === old.beaten && foe.hp >= old.hp)) { drawFoe(); return null; }
+  replay($('blow'), 'go');
+  if (foe.beaten === old.beaten) { drawFoe(); replay($('fightPic'), 'hit'); return null; }
+  $('fightBar').style.width = 0;
+  $('fightText').textContent = `${old.now.name} ${old.now.win}!`;
+  $('fightPic').innerHTML = picture(old.now); replay($('fightPic'), 'dead');
+  deadTimer = setTimeout(drawFoe, 1300);
+  return old.now;
+}
 
 async function openCamera() {
   stream?.getTracks().forEach(t => t.stop());
@@ -160,7 +201,7 @@ async function begin(file) {
   unlockSound();
   const me = ++run;
   fromFile = !!file; left = null; holdSay = 0;
-  counter = new PushupCounter({ depth: data.cfg.depth }); show();
+  counter = new PushupCounter({ depth: data.cfg.depth }); before = totalReps(); foe = null; show();
   $('cam').hidden = false; $('home').inert = true; $('toast').hidden = true; $('swap').hidden = fromFile;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   say(fromFile ? 'Открываю видео' : 'Разреши доступ к камере');
@@ -211,7 +252,11 @@ function frame(lm, t, now) {
   paint(lm, w, h, r.state !== 'search');
   const tell = (text, good, ms = 0) => { say(text, good); holdSay = now + ms; };
   if (r.event === 'ready') { tell('Начинай', true, 1200); sound('Начинай'); }
-  else if (r.event === 'rep') { show(); tell('Засчитано', true, 700); sound(String(r.count)); }
+  else if (r.event === 'rep') {
+    const won = show();
+    if (won) { tell(`${won.name} ${won.win}!`, true, 1800); sound(`${r.count}. ${won.name} ${won.win}!`); }
+    else { tell('Засчитано', true, 700); sound(String(r.count)); }
+  }
   else if (r.event === 'shallow') { tell('Опустись ниже, повтор не засчитан', false, 1500); if (data.cfg.sound === 'voice') speak('Ниже'); }
   else if (now > holdSay) {
     if (r.state === 'up') say('Вниз');
@@ -247,13 +292,13 @@ function close() {
   $('cam').hidden = true; $('home').inert = false;
 }
 function finish() {
-  const n = counter?.count || 0;
+  const n = counter?.count || 0, kills = battle(before + n).beaten - battle(before).beaten;
   close();
   if (!n) return toast('Повторов не было, подход не записан.');
   const id = 's' + Date.now();
   data.sets[id] = { t: Date.now(), n }; save(id, 1);
   scrollTo(0, 0);
-  toast(`Подход записан: ${n}`, () => { delete data.sets[id]; save(id, 0); });
+  toast(`Подход записан: ${n}` + (kills ? `. Побеждено монстров: ${kills}` : ''), () => { delete data.sets[id]; save(id, 0); });
 }
 
 $('start').onclick = () => begin();
@@ -270,4 +315,8 @@ draw(); connect(); wait(300).then(loadPose).catch(() => {});
 // ---------- установка и работа без интернета ----------
 $('install').hidden = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 navigator.storage?.persist?.().catch(() => {});
-navigator.serviceWorker?.register('./sw.js').catch(e => console.error('sw', e));
+if (navigator.serviceWorker) {
+  // Новая версия загрузилась: открываем её сразу, но не посреди подхода.
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if ($('cam').hidden) location.reload(); });
+  navigator.serviceWorker.register('./sw.js').catch(e => console.error('sw', e));
+}

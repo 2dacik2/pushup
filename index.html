@@ -53,13 +53,30 @@ ol{padding-left:22px;margin:0}li{margin:6px 0}
 #toast{position:fixed;left:16px;right:16px;bottom:18px;max-width:580px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6;min-height:56px}
 #toast button{background:none;color:inherit;text-decoration:underline}
 @media(max-height:480px){.big{font-size:110px}.ctl{padding:8px 12px}#say{font-size:17px;padding:8px 12px}}
+.foe{display:flex;align-items:center;gap:18px;margin:22px 0;padding:14px 18px 14px 12px;border-radius:16px;background:#0000002e}
+.foe>div:first-child{flex:0 0 132px}.foe>div:last-child{flex:1}.foe h2{margin:0;font-size:26px}.foe p{margin:4px 0 0}.foe .bar{margin:10px 0 0;background:#0004}
+.foe svg,#fight svg,#trophies svg{display:block;width:100%}
+#trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:16px 12px;text-align:center;font-size:15px;line-height:1.25}
+#trophies .no svg{filter:brightness(0) opacity(.22)!important}:root[data-theme=dark] #trophies .no svg{filter:brightness(0) invert(1) opacity(.22)!important}
+#trophies b{display:block}
+#fight{position:absolute;right:12px;top:72px;width:138px;text-align:center;font-weight:700;font-size:17px;line-height:1.2;text-shadow:0 1px 6px #000;pointer-events:none}
+#fight svg{background:radial-gradient(closest-side,#ffffffd9 55%,#fff0)}
+#fight .bar{height:12px;border-radius:6px;margin:6px 0 4px;background:#000a;border:2px solid #fff}#fight .bar i{background:#ff4b3a;transition:width .2s}
+#fightPic.hit{animation:hit .35s}#fightPic.dead{animation:dead .9s forwards}
+#blow{position:absolute;left:0;right:0;top:20px;font:800 64px/1 "Sofia Sans Extra Condensed",Impact,sans-serif;opacity:0}#blow.go{animation:blow .7s}
+@keyframes hit{20%{transform:translateX(-12px) rotate(-8deg);filter:brightness(2.2)}60%{transform:translateX(9px) rotate(5deg)}}
+@keyframes dead{30%{transform:scale(1.15) rotate(-10deg);filter:brightness(2.5)}100%{transform:translateY(50px) rotate(80deg) scale(.3);opacity:0}}
+@keyframes blow{0%{opacity:1}100%{opacity:0;transform:translateY(-46px)}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #trophies .no svg{filter:brightness(0) invert(1) opacity(.22)!important}}
+@media(prefers-reduced-motion:reduce){#fightPic.hit,#fightPic.dead,#blow.go{animation:none}}
+@media(max-height:480px){#fight{width:112px;top:66px}}
 </style></head><body>
 <div id="home">
 <header><div>
 <h1>Счётчик отжиманий</h1>
 <div class="today"><div class="big" id="total">0</div><p id="goalText">сегодня</p></div>
 <div class="bar"><i id="fill" style="width:0"></i></div>
-<svg viewBox="0 0 600 170" aria-hidden="true"><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M0 158H600" stroke-width="4" opacity=".5"/><path d="M178 72 330 96" stroke-width="40"/><path d="M330 98 430 122 520 146" stroke-width="26"/><path d="M182 78 176 150" stroke-width="18"/><path d="M176 150h-26" stroke-width="12"/><path d="M520 146l8 6" stroke-width="16"/></g><circle cx="126" cy="54" r="25" fill="#fff"/><path d="M60 70v66m-13-14 13 14 13-14" fill="none" stroke="#ffc9c2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="foe"><div id="foe"></div><div><h2 id="foeName"></h2><p id="foeHp"></p><div class="bar"><i id="foeBar"></i></div></div></div>
 <button id="start">Начать подход</button>
 </div></header>
 <main>
@@ -68,6 +85,7 @@ ol{padding-left:22px;margin:0}li{margin:6px 0}
 <ol><li>Прислони телефон к стене или бутылке на полу, экраном к себе.</li><li>Отойди на полтора-два метра и встань к нему боком: в кадре должны быть голова, руки и таз. Телефон лучше положить горизонтально.</li><li>Встань в упор на прямых руках и подожди слова «Начинай».</li></ol>
 <p class="mut">Видео обрабатывается прямо на телефоне и никуда не отправляется.</p></section>
 <section id="weekBox"><h2>Последние 7 дней</h2><div class="week" id="week"></div></section>
+<section><h2 id="trophyHead">Побеждённые монстры</h2><div id="trophies"></div></section>
 <section><h2>Подходы</h2><ul id="sets"></ul></section>
 <section><h2>Настройки</h2>
 <div class="row"><label for="goal">Цель на день</label><input id="goal" type="number" inputmode="numeric" min="1" max="9999"></div>
@@ -78,7 +96,7 @@ ol{padding-left:22px;margin:0}li{margin:6px 0}
 <p class="mut" id="store"></p></section>
 </main></div>
 <div id="cam" hidden>
-<div id="stage"><video id="v" playsinline muted></video><canvas id="c"></canvas><div id="n" class="big">0</div><button id="swap">Другая камера</button><div id="say" role="status"></div></div>
+<div id="stage"><video id="v" playsinline muted></video><canvas id="c"></canvas><div id="n" class="big">0</div><div id="fight"><div id="fightPic"></div><div id="blow">−1</div><div class="bar"><i id="fightBar"></i></div><span id="fightText"></span></div><button id="swap">Другая камера</button><div id="say" role="status"></div></div>
 <div class="ctl"><button id="minus" aria-label="Убрать один повтор">−1</button><button id="plus" aria-label="Добавить один повтор">+1</button><button id="stop">Закончить</button></div>
 </div>
 <div id="toast" role="status" hidden><span></span><button>Отменить</button></div>
