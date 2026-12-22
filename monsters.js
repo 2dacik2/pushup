@@ -1,4 +1,4 @@
-// Монстры: одно отжимание снимает 1 HP. Прогресс считается из всех записанных подходов,
+// Монстры: обычное отжимание снимает 1 HP. Прогресс считается из всех записанных подходов,
 // поэтому отдельно его хранить не нужно: удалил подход, и монстр снова здоров.
 const eye = (x, y, r = 8, look = 0) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x + look}" cy="${y + 1}" r="${r * .45}" fill="#241312" stroke="none"/>`;
 
@@ -24,9 +24,9 @@ export function monster(i) {
   return { ...m, round, hp: m.hp * (round + 1), title: round ? `${m.name}, ${round + 1} уровень` : m.name };
 }
 
-// Сколько монстров побеждено за reps отжиманий и сколько HP осталось у текущего.
-export function battle(reps) {
-  let i = 0, left = Math.max(0, reps);
+// Сколько монстров побеждено, если нанести dealt HP урона, и сколько HP осталось у текущего.
+export function battle(dealt) {
+  let i = 0, left = Math.max(0, dealt);
   for (let m = monster(0); left >= m.hp; m = monster(++i)) left -= m.hp;
   const now = monster(i);
   return { beaten: i, now, hp: now.hp - left };

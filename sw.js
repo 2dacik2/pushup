@@ -1,7 +1,7 @@
 // Держит приложение в памяти телефона. При каждом обновлении меняй номер в CACHE.
 // Большие файлы лежат отдельно, чтобы обновления не скачивали их заново: BIG меняй, только когда меняются они.
-const CACHE = 'pushups-2', BIG = 'pushups-big-1';
-const FILES = ['./', 'app.js', 'counter.js', 'monsters.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'pushups-3', BIG = 'pushups-big-1';
+const FILES = ['./', 'app.js', 'counter.js', 'monsters.js', 'progress.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 const BIG_FILES = ['vision.js', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'pose-model.json'];
 async function install() {
   const big = await caches.open(BIG);

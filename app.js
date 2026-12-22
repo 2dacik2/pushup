@@ -1,5 +1,6 @@
 import { PushupCounter } from './counter.js';
 import { MONSTERS, battle, monster, picture } from './monsters.js';
+import { STREAKS, WEAPONS, damage, hit, level, progress, streakBonus, weaponFor, weaponPicture } from './progress.js';
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -83,9 +84,33 @@ function draw() {
   if (!all.length) $('sets').textContent = 'Пока пусто. Первый подход появится здесь.';
   for (const k of ['goal', 'depth', 'sound']) if (document.activeElement !== $(k)) $(k).value = data.cfg[k];
 }
-const totalReps = () => Object.values(data.sets).reduce((s, x) => s + x.n, 0);
+const status = () => progress(Object.values(data.sets));
+const plural = (n, one, few, many) => `${n} ` + (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+const inDays = n => plural(n, 'день', 'дня', 'дней'), pushups = n => plural(n, 'отжимание', 'отжимания', 'отжиманий');
+const bonusText = b => b.every === 1 ? 'каждое отжимание бьёт на 1 HP сильнее' : `каждое ${b.every}-е отжимание бьёт на 1 HP сильнее`;
+function drawHero(p) {
+  const l = level(p.reps), bonus = streakBonus(p.streakNow), w = weaponFor(p.record), nextW = WEAPONS.find(x => x.record > p.record);
+  $('rank').textContent = `Уровень ${l.n}, ${l.title}`;
+  $('streakShort').textContent = p.streak ? `Серия: ${inDays(p.streak)}` : '';
+  $('levelHead').textContent = `Уровень ${l.n}, ${l.title}`;
+  $('xp').style.width = l.part * 100 + '%';
+  $('xpText').textContent = `До ${l.n + 1} уровня: ${pushups(l.left)}.` + (l.next ? ` Звание «${l.next[1]}» откроется на ${l.next[0]} уровне.` : '');
+  $('streakHead').textContent = p.streak ? `Серия: ${inDays(p.streak)}` : 'Серия дней';
+  $('streakText').textContent = (!p.streak ? 'Отжимайся каждый день, и удары станут сильнее.' : p.doneToday ? 'Сегодня засчитано. Возвращайся завтра, чтобы продолжить.' : 'Сделай подход сегодня, иначе серия прервётся.') + (p.best > p.streak ? ` Лучшая серия: ${inDays(p.best)}.` : '');
+  $('streaks').replaceChildren(...STREAKS.map(s => {
+    const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span');
+    b.textContent = inDays(s.days); t.textContent = bonusText(s); li.className = s === bonus ? 'on' : ''; li.append(b, t); return li;
+  }));
+  $('weaponText').textContent = (p.record ? `Твой рекорд за подход: ${p.record}. ` : '') + (w ? `${w.name}: каждое 10-е отжимание бьёт на ${w.power} HP сильнее.` : 'Оружие открывается рекордом за один подход.') + (nextW ? ` Дальше: ${nextW.name.toLowerCase()}, ${nextW.record} за подход.` : '');
+  $('weapons').replaceChildren(...WEAPONS.map(x => {
+    const box = document.createElement('div'), b = document.createElement('b');
+    box.innerHTML = weaponPicture(x); box.className = x.record <= p.record ? '' : 'no';
+    b.textContent = x.name; box.append(b, `${x.record} за подход`); return box;
+  }));
+}
 function drawMonsters() {
-  const { beaten, now, hp } = battle(totalReps());
+  const p = status(), { beaten, now, hp } = battle(p.dealt);
+  drawHero(p);
   $('foe').innerHTML = picture(now);
   $('foeName').textContent = now.title;
   $('foeHp').textContent = `${hp} из ${now.hp} HP`;
@@ -166,7 +191,7 @@ function loadPose() {
 const video = $('v'), canvas = $('c'), ctx = canvas.getContext('2d');
 let run = 0, counter, stream, facing = 'user', fromFile = false, lock, left = null, holdSay = 0, lastTs = 0;
 const say = (text, good) => { $('say').textContent = text; $('say').className = good ? 'good' : ''; };
-let before = 0, foe = null, deadTimer; // before: все отжимания до этого подхода
+let before, bonus, weapon, foe = null, lastCount = 0, deadTimer; // before: прогресс до этого подхода
 const replay = (el, name) => { el.className = ''; void el.offsetWidth; el.className = name; };
 function drawFoe() {
   $('fightPic').className = ''; $('fightPic').innerHTML = picture(foe.now);
@@ -177,10 +202,14 @@ function drawFoe() {
 function show() {
   $('n').textContent = counter.count;
   const old = foe;
-  foe = battle(before + counter.count);
+  const rose = counter.count - lastCount;
+  lastCount = counter.count;
+  foe = battle(before.dealt + damage(counter.count, bonus, weapon));
   clearTimeout(deadTimer);
-  if (!old || foe.beaten < old.beaten || (foe.beaten === old.beaten && foe.hp >= old.hp)) { drawFoe(); return null; }
-  replay($('blow'), 'go');
+  if (!old || foe.beaten < old.beaten || rose <= 0) { drawFoe(); return null; }
+  const force = hit(counter.count, bonus, weapon);
+  $('blow').textContent = '−' + force;
+  replay($('blow'), force > 1 ? 'crit' : 'go');
   if (foe.beaten === old.beaten) { drawFoe(); replay($('fightPic'), 'hit'); return null; }
   $('fightBar').style.width = 0;
   $('fightText').textContent = `${old.now.name} ${old.now.win}!`;
@@ -201,7 +230,7 @@ async function begin(file) {
   unlockSound();
   const me = ++run;
   fromFile = !!file; left = null; holdSay = 0;
-  counter = new PushupCounter({ depth: data.cfg.depth }); before = totalReps(); foe = null; show();
+  counter = new PushupCounter({ depth: data.cfg.depth }); before = status(); bonus = streakBonus(before.streakNow); weapon = weaponFor(before.record); foe = null; lastCount = 0; show();
   $('cam').hidden = false; $('home').inert = true; $('toast').hidden = true; $('swap').hidden = fromFile;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   say(fromFile ? 'Открываю видео' : 'Разреши доступ к камере');
@@ -254,7 +283,9 @@ function frame(lm, t, now) {
   if (r.event === 'ready') { tell('Начинай', true, 1200); sound('Начинай'); }
   else if (r.event === 'rep') {
     const won = show();
-    if (won) { tell(`${won.name} ${won.win}!`, true, 1800); sound(`${r.count}. ${won.name} ${won.win}!`); }
+    const now = level(before.reps + r.count).n, up = now > level(before.reps + r.count - 1).n;
+    const news = [won && `${won.name} ${won.win}!`, up && `Уровень ${now}!`].filter(Boolean).join(' ');
+    if (news) { tell(news, true, 1800); sound(`${r.count}. ${news}`); }
     else { tell('Засчитано', true, 700); sound(String(r.count)); }
   }
   else if (r.event === 'shallow') { tell('Опустись ниже, повтор не засчитан', false, 1500); if (data.cfg.sound === 'voice') speak('Ниже'); }
@@ -292,13 +323,17 @@ function close() {
   $('cam').hidden = true; $('home').inert = false;
 }
 function finish() {
-  const n = counter?.count || 0, kills = battle(before + n).beaten - battle(before).beaten;
+  const n = counter?.count || 0;
   close();
   if (!n) return toast('Повторов не было, подход не записан.');
   const id = 's' + Date.now();
+  const old = status();
   data.sets[id] = { t: Date.now(), n }; save(id, 1);
+  const p = status(), kills = battle(p.dealt).beaten - battle(old.dealt).beaten, l = level(p.reps), w = weaponFor(p.record);
+  const news = [`Подход записан: ${n}`, kills > 0 && `Побеждено монстров: ${kills}`, l.n > level(old.reps).n && `Новый уровень: ${l.n}, ${l.title}`,
+    w && w !== weaponFor(old.record) && `Новое оружие: ${w.name.toLowerCase()}`, p.streak > old.streak && p.streak > 1 && `Серия: ${inDays(p.streak)}`].filter(Boolean);
   scrollTo(0, 0);
-  toast(`Подход записан: ${n}` + (kills ? `. Побеждено монстров: ${kills}` : ''), () => { delete data.sets[id]; save(id, 0); });
+  toast(news.join('. '), () => { delete data.sets[id]; save(id, 0); });
 }
 
 $('start').onclick = () => begin();
